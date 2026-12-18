@@ -4,14 +4,88 @@ document.addEventListener("DOMContentLoaded", () => {
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
 
+  // Participant emails are user-supplied, so build them with textContent (not innerHTML)
+  function showMessage(text, type) {
+    messageDiv.textContent = text;
+    messageDiv.className = type;
+    setTimeout(() => {
+      messageDiv.classList.add("hidden");
+    }, 5000);
+  }
+
+  async function unregisterParticipant(activityName, email) {
+    try {
+      const response = await fetch(
+        `/activities/${encodeURIComponent(activityName)}/unregister?email=${encodeURIComponent(email)}`,
+        { method: "DELETE" }
+      );
+      const result = await response.json();
+
+      if (response.ok) {
+        showMessage(result.message, "success");
+        await fetchActivities();
+      } else {
+        showMessage(result.detail || "An error occurred", "error");
+      }
+    } catch (error) {
+      showMessage("Failed to unregister. Please try again.", "error");
+      console.error("Error unregistering:", error);
+    }
+  }
+
+  function createParticipantsSection(activityName, participants) {
+    const section = document.createElement("div");
+    section.className = "participants-section";
+
+    const heading = document.createElement("h5");
+    heading.textContent = "Participants ";
+    const count = document.createElement("span");
+    count.className = "participants-count";
+    count.textContent = participants.length;
+    heading.appendChild(count);
+    section.appendChild(heading);
+
+    if (participants.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "participants-empty";
+      empty.textContent = "No participants yet — be the first to sign up!";
+      section.appendChild(empty);
+      return section;
+    }
+
+    const list = document.createElement("ul");
+    list.className = "participants-list";
+    participants.forEach((email) => {
+      const item = document.createElement("li");
+      const avatar = document.createElement("span");
+      avatar.className = "participant-avatar";
+      avatar.textContent = email.charAt(0).toUpperCase();
+      const label = document.createElement("span");
+      label.className = "participant-email";
+      label.textContent = email;
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "participant-delete";
+      deleteButton.textContent = "🗑";
+      deleteButton.title = `Unregister ${email}`;
+      deleteButton.setAttribute("aria-label", `Unregister ${email} from ${activityName}`);
+      deleteButton.addEventListener("click", () => unregisterParticipant(activityName, email));
+      item.append(avatar, label, deleteButton);
+      list.appendChild(item);
+    });
+    section.appendChild(list);
+    return section;
+  }
+
   // Function to fetch activities from API
   async function fetchActivities() {
     try {
-      const response = await fetch("/activities");
+      const response = await fetch("/activities", { cache: "no-store" });
       const activities = await response.json();
 
-      // Clear loading message
+      // Clear loading message and previously loaded options
       activitiesList.innerHTML = "";
+      activitySelect.length = 1;
 
       // Populate activities list
       Object.entries(activities).forEach(([name, details]) => {
@@ -27,6 +101,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
         `;
 
+        activityCard.appendChild(createParticipantsSection(name, details.participants));
         activitiesList.appendChild(activityCard);
 
         // Add option to select dropdown
@@ -62,6 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
         messageDiv.textContent = result.message;
         messageDiv.className = "success";
         signupForm.reset();
+        await fetchActivities();
       } else {
         messageDiv.textContent = result.detail || "An error occurred";
         messageDiv.className = "error";
